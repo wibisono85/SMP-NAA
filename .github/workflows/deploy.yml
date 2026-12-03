@@ -37,6 +37,10 @@ jobs:
           VITE_GAS_WEBAPP_URL: ${{ vars.VITE_GAS_WEBAPP_URL }}
       - name: Bersihkan berkas lampiran sementara jika ada
         run: rm -rf dist/assets/aistudio
+      - name: Aktifkan konfigurasi GitHub Pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
       - name: Unggah artefak GitHub Pages
         uses: actions/upload-pages-artifact@v3
         with:
