@@ -1,0 +1,6 @@
+{
+  "name": "Sistem Administrasi SMP Nurul Abror Al-Robbaniyin",
+  "description": "Sistem Administrasi Sekolah berbasis Google Apps Script dan Google Sheets untuk SMP Nurul Abror Al-Robbaniyin — Tahap 1: Penataan Database Siswa, Hak Akses Peran, Absensi Harian & Rekap Bulanan.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
