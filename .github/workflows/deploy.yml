@@ -2,7 +2,7 @@ name: Publikasikan ke GitHub Pages
 
 on:
   push:
-    branches: ["main"]
+    branches: ["main", "master"]
   workflow_dispatch:
 
 permissions:
@@ -24,13 +24,19 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: "npm"
       - name: Instal dependensi
-        run: npm ci
+        run: |
+          if [ -f package-lock.json ]; then
+            npm ci
+          else
+            npm install
+          fi
       - name: Bangun web statis (Vite)
         run: npm run build
         env:
           VITE_GAS_WEBAPP_URL: ${{ vars.VITE_GAS_WEBAPP_URL }}
+      - name: Bersihkan berkas lampiran sementara jika ada
+        run: rm -rf dist/assets/aistudio
       - name: Unggah artefak GitHub Pages
         uses: actions/upload-pages-artifact@v3
         with:
