@@ -85,6 +85,18 @@ export interface TeacherAttendanceLog {
   keterangan: string;
 }
 
+export interface GuruStafRow {
+  ID_Guru: string;
+  Kode_Guru: string;
+  Nama_Lengkap: string;
+  Jabatan: string;
+  Peran_Presensi: string;
+  Mapel_Utama: string;
+  No_HP?: string;
+  Email_Google?: string;
+  Status_Aktif: string;
+}
+
 export interface UserAccountRow {
   ID_Pengguna: string;
   Email_Google: string;

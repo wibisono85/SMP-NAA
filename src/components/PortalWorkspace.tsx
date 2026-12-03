@@ -20,6 +20,7 @@ import {
   fetchActivityLogs,
   fetchDailyAttendance,
   fetchDashboard,
+  fetchGuruDirectory,
   fetchMonthlyRecap,
   fetchStudents,
   fetchTeacherAttendance,
@@ -36,6 +37,7 @@ import {
   AttendanceStatus,
   DailyAttendanceRow,
   DashboardResponse,
+  GuruStafRow,
   MonthlyRecapRow,
   PortalRole,
   StudentRecord,
@@ -185,7 +187,11 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
   const [recapRows, setRecapRows] = useState<MonthlyRecapRow[]>([]);
   const [loadingRecap, setLoadingRecap] = useState(false);
 
-  // Teacher Attendance (Admin/Kepsek)
+  // Teacher Directory & Attendance
+  const [guruSubTab, setGuruSubTab] = useState<'directory' | 'presensi'>('directory');
+  const [guruDirectory, setGuruDirectory] = useState<GuruStafRow[]>([]);
+  const [guruSearch, setGuruSearch] = useState('');
+  const [loadingGuruDir, setLoadingGuruDir] = useState(false);
   const [guruDate, setGuruDate] = useState('');
   const [guruLogs, setGuruLogs] = useState<TeacherAttendanceLog[]>([]);
   const [loadingGuru, setLoadingGuru] = useState(false);
@@ -292,6 +298,18 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     }
   }
 
+  async function loadGuruDirectory() {
+    setLoadingGuruDir(true);
+    try {
+      const rows = await fetchGuruDirectory(webAppUrl);
+      setGuruDirectory(rows);
+    } catch (err) {
+      handleApiError(err);
+    } finally {
+      setLoadingGuruDir(false);
+    }
+  }
+
   async function loadGuruAttendance(dateFilter = guruDate) {
     setLoadingGuru(true);
     try {
@@ -321,7 +339,10 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
   function handleTabChange(next: PortalTab) {
     setActiveTab(next);
     if (next === 'siswa') void loadStudentsList();
-    if (next === 'guruAbsen') void loadGuruAttendance();
+    if (next === 'guruAbsen') {
+      void loadGuruDirectory();
+      if (isAdminOrKepsek) void loadGuruAttendance();
+    }
     if (next === 'pengaturan') void loadUsersAndLogs();
   }
 
@@ -504,9 +525,9 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
     { id: 'siswa', label: 'Siswa', icon: <Users className="w-4 h-4" /> },
     { id: 'absensi', label: 'Absensi', icon: <CalendarCheck className="w-4 h-4" /> },
     { id: 'rekap', label: 'Rekap', icon: <FileSpreadsheet className="w-4 h-4" /> },
+    { id: 'guruAbsen', label: 'Guru', icon: <UserCheck className="w-4 h-4" /> },
   ];
   if (isAdminOrKepsek) {
-    navTabs.push({ id: 'guruAbsen', label: 'Guru', icon: <UserCheck className="w-4 h-4" /> });
     navTabs.push({ id: 'pengaturan', label: 'Pengguna', icon: <Users className="w-4 h-4" /> });
   }
   if (isAdmin) {
@@ -1118,71 +1139,212 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
           </div>
         )}
 
-        {/* TAB 5: PRESENSI GURU */}
-        {activeTab === 'guruAbsen' && isAdminOrKepsek && (
+        {/* TAB 5: GURU & STAF + PRESENSI GURU */}
+        {activeTab === 'guruAbsen' && (
           <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
-            <h2 className="text-base font-bold text-slate-900">
-              Rekap Presensi Guru &amp; Staf (Dari Sheet Presensi Berjalan)
-            </h2>
-            <div className="flex flex-wrap gap-2.5">
-              <input
-                type="date"
-                value={guruDate}
-                onChange={(e) => setGuruDate(e.target.value)}
-                className="px-3 py-2 text-sm border border-slate-300 rounded-lg"
-              />
-              <button
-                type="button"
-                onClick={() => void loadGuruAttendance(guruDate)}
-                disabled={loadingGuru}
-                className="px-4 py-2 text-sm font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 cursor-pointer"
-              >
-                Filter Tanggal
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setGuruDate('');
-                  void loadGuruAttendance('');
-                }}
-                className="px-4 py-2 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
-              >
-                200 Terbaru
-              </button>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <h2 className="text-base font-bold text-slate-900">
+                Data Guru, Staf &amp; Presensi Mengajar
+              </h2>
+              <div className="inline-flex rounded-lg border border-slate-200 p-0.5 bg-slate-50">
+                <button
+                  type="button"
+                  onClick={() => setGuruSubTab('directory')}
+                  className={`px-3 py-1.5 text-xs font-semibold rounded-md cursor-pointer ${
+                    guruSubTab === 'directory'
+                      ? 'bg-white text-emerald-800 shadow-xs border border-slate-200'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  Daftar Guru &amp; Mapel ({guruDirectory.length})
+                </button>
+                {isAdminOrKepsek && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGuruSubTab('presensi');
+                      if (guruLogs.length === 0) void loadGuruAttendance();
+                    }}
+                    className={`px-3 py-1.5 text-xs font-semibold rounded-md cursor-pointer ${
+                      guruSubTab === 'presensi'
+                        ? 'bg-white text-emerald-800 shadow-xs border border-slate-200'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    Log Presensi Guru
+                  </button>
+                )}
+              </div>
             </div>
-            <div className="overflow-x-auto border border-slate-200 rounded-lg">
-              <table className="w-full text-left text-sm">
-                <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
-                  <tr>
-                    <th className="py-2.5 px-3">Tanggal</th>
-                    <th className="py-2.5 px-3">Nama</th>
-                    <th className="py-2.5 px-3">Jabatan</th>
-                    <th className="py-2.5 px-3">Jam Datang</th>
-                    <th className="py-2.5 px-3">Status</th>
-                    <th className="py-2.5 px-3">Keterangan</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-200">
-                  {guruLogs.map((l) => (
-                    <tr key={l.id}>
-                      <td className="py-2 px-3 font-mono text-xs">{l.tanggal}</td>
-                      <td className="py-2 px-3 font-semibold">{l.nama}</td>
-                      <td className="py-2 px-3 text-xs">{l.jabatan}</td>
-                      <td className="py-2 px-3 font-mono text-xs">{l.jamDatang}</td>
-                      <td className="py-2 px-3 text-xs">{l.status}</td>
-                      <td className="py-2 px-3 text-xs text-slate-600">{l.keterangan}</td>
-                    </tr>
-                  ))}
-                  {guruLogs.length === 0 && (
-                    <tr>
-                      <td colSpan={6} className="py-6 text-center text-slate-500 text-sm">
-                        Tidak ada catatan presensi guru.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
+
+            {guruSubTab === 'directory' && (
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="relative flex-1 min-w-[220px]">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                    <input
+                      type="text"
+                      value={guruSearch}
+                      onChange={(e) => setGuruSearch(e.target.value)}
+                      placeholder="Cari nama guru, jabatan, mapel, atau kode..."
+                      className="w-full pl-9 pr-3 py-2 text-sm border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-emerald-600"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => void loadGuruDirectory()}
+                    disabled={loadingGuruDir}
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${loadingGuruDir ? 'animate-spin' : ''}`} />
+                    Muat Ulang
+                  </button>
+                </div>
+
+                {(() => {
+                  const q = guruSearch.trim().toLowerCase();
+                  const filteredGuru = guruDirectory.filter((g) => {
+                    if (!q) return true;
+                    return (
+                      String(g.Nama_Lengkap || '').toLowerCase().includes(q) ||
+                      String(g.Jabatan || '').toLowerCase().includes(q) ||
+                      String(g.Mapel_Utama || '').toLowerCase().includes(q) ||
+                      String(g.Kode_Guru || '').toLowerCase().includes(q)
+                    );
+                  });
+
+                  return (
+                    <>
+                      <div className="text-xs text-slate-500">
+                        {loadingGuruDir
+                          ? 'Memuat daftar guru & staf...'
+                          : `Menampilkan ${filteredGuru.length} dari ${guruDirectory.length} guru & staf (sumber: sheet Guru_Staf).`}
+                      </div>
+
+                      <div className="hidden md:block overflow-x-auto border border-slate-200 rounded-lg">
+                        <table className="w-full text-left text-sm">
+                          <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
+                            <tr>
+                              <th className="py-2.5 px-3">Kode</th>
+                              <th className="py-2.5 px-3">Nama Guru / Staf</th>
+                              <th className="py-2.5 px-3">Jabatan Struktural</th>
+                              <th className="py-2.5 px-3">Mapel Diampu</th>
+                              <th className="py-2.5 px-3">Status</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-200">
+                            {filteredGuru.map((g) => (
+                              <tr key={g.ID_Guru || g.Nama_Lengkap} className="hover:bg-slate-50/80">
+                                <td className="py-2.5 px-3 font-mono text-xs">{g.Kode_Guru || '-'}</td>
+                                <td className="py-2.5 px-3 font-semibold text-slate-900">{g.Nama_Lengkap}</td>
+                                <td className="py-2.5 px-3 text-xs text-slate-700">
+                                  <div>{g.Jabatan || '-'}</div>
+                                  {g.Peran_Presensi && (
+                                    <div className="text-[11px] text-slate-500">{g.Peran_Presensi}</div>
+                                  )}
+                                </td>
+                                <td className="py-2.5 px-3 text-xs text-slate-600 max-w-md">{g.Mapel_Utama || '-'}</td>
+                                <td className="py-2.5 px-3 text-xs">{g.Status_Aktif || 'Aktif'}</td>
+                              </tr>
+                            ))}
+                            {!loadingGuruDir && filteredGuru.length === 0 && (
+                              <tr>
+                                <td colSpan={5} className="py-6 text-center text-slate-500 text-sm">
+                                  Tidak ada data guru/staf yang cocok.
+                                </td>
+                              </tr>
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      <div className="md:hidden space-y-2.5">
+                        {filteredGuru.map((g) => (
+                          <div key={g.ID_Guru || g.Nama_Lengkap} className="border border-slate-200 rounded-xl p-3 space-y-1">
+                            <div className="flex items-start justify-between gap-2">
+                              <span className="font-bold text-slate-900 text-sm">{g.Nama_Lengkap}</span>
+                              <span className="text-xs font-mono text-slate-500 shrink-0">
+                                {g.Kode_Guru ? `Kode ${g.Kode_Guru}` : '-'}
+                              </span>
+                            </div>
+                            <div className="text-xs text-slate-700">
+                              {g.Jabatan || '-'} · {g.Status_Aktif || 'Aktif'}
+                            </div>
+                            {g.Mapel_Utama && g.Mapel_Utama !== '-' && (
+                              <div className="text-xs text-slate-500">{g.Mapel_Utama}</div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    </>
+                  );
+                })()}
+              </div>
+            )}
+
+            {guruSubTab === 'presensi' && isAdminOrKepsek && (
+              <div className="space-y-4">
+                <div className="flex flex-wrap gap-2.5">
+                  <input
+                    type="date"
+                    value={guruDate}
+                    onChange={(e) => setGuruDate(e.target.value)}
+                    className="px-3 py-2 text-sm border border-slate-300 rounded-lg"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => void loadGuruAttendance(guruDate)}
+                    disabled={loadingGuru}
+                    className="px-4 py-2 text-sm font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 cursor-pointer"
+                  >
+                    Filter Tanggal
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setGuruDate('');
+                      void loadGuruAttendance('');
+                    }}
+                    className="px-4 py-2 text-sm font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
+                  >
+                    200 Terbaru
+                  </button>
+                </div>
+                <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                  <table className="w-full text-left text-sm">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-xs text-slate-600">
+                      <tr>
+                        <th className="py-2.5 px-3">Tanggal</th>
+                        <th className="py-2.5 px-3">Nama</th>
+                        <th className="py-2.5 px-3">Jabatan</th>
+                        <th className="py-2.5 px-3">Jam Datang</th>
+                        <th className="py-2.5 px-3">Status</th>
+                        <th className="py-2.5 px-3">Keterangan</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200">
+                      {guruLogs.map((l) => (
+                        <tr key={l.id}>
+                          <td className="py-2 px-3 font-mono text-xs">{l.tanggal}</td>
+                          <td className="py-2 px-3 font-semibold">{l.nama}</td>
+                          <td className="py-2 px-3 text-xs">{l.jabatan}</td>
+                          <td className="py-2 px-3 font-mono text-xs">{l.jamDatang}</td>
+                          <td className="py-2 px-3 text-xs">{l.status}</td>
+                          <td className="py-2 px-3 text-xs text-slate-600">{l.keterangan}</td>
+                        </tr>
+                      ))}
+                      {guruLogs.length === 0 && (
+                        <tr>
+                          <td colSpan={6} className="py-6 text-center text-slate-500 text-sm">
+                            Tidak ada catatan presensi guru.
+                          </td>
+                        </tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
           </div>
         )}
 

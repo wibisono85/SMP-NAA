@@ -2,6 +2,7 @@ import {
   ActivityLogRow,
   DailyAttendanceRow,
   DashboardResponse,
+  GuruStafRow,
   MonthlyRecapRow,
   StudentRecord,
   TeacherAttendanceLog,
@@ -256,6 +257,14 @@ export async function fetchTeacherAttendance(
     { tanggal }
   );
   return res.data.logs;
+}
+
+export async function fetchGuruDirectory(webAppUrl: string): Promise<GuruStafRow[]> {
+  const res = await callGasPost<{ data: { rows: GuruStafRow[] } }>(
+    webAppUrl,
+    'portal_get_guru_directory'
+  );
+  return res.data.rows;
 }
 
 export async function fetchUsers(

@@ -688,9 +688,66 @@ function seedInitialAdminUser_(ss) {
   ]);
 }
 
+var DEFAULT_MASTER_GURU_NAA_ = [
+  [1, 'Ahmad Erfan, S.Pd', 'Kepala Sekolah', '-', '-', '-', '-', '-', '-', '2', 'Staf'],
+  [2, 'Halik, S.Pd', 'OPS', '-', 'Akhlak (7A, 7B)', '-', '-', '-', '-', '17', 'Guru & Staf'],
+  [3, 'Syaiful Anam, S.Pd', 'Kurikulum', 'Matematika (7Unggulan, 8Unggulan)', 'Matematika (8A, 8B, 9D)', 'Matematika (7A, 8A, 8B)', 'Matematika (9A, 9B, 9C)', 'Matematika (7B, 9D)', 'Matematika (9A, 9B, 9C)', '12', 'Guru & Staf'],
+  [4, 'Habibudin, S.Pd', 'Kesiswaan 1', 'Prakarya (8A, 8B, 9D)', '-', 'Prakarya (7A, 7B)', 'Bahasa Indonesia (7B); Prakarya (9B)', 'Bahasa Indonesia (7A); Prakarya (9A, 9C)', 'Bahasa Indonesia (7A, 7B)', '13', 'Guru & Staf'],
+  [5, 'Sugiyanto', 'Sarpras', '-', '-', '-', '-', '-', '-', '', 'Staf'],
+  [6, 'Hariyanto, S.Pd', 'Humas 1', 'Bahasa Inggris (7Unggulan, 8Unggulan)', 'Bahasa Inggris (9B, 9C, 9D)', 'Bahasa Inggris (9A, 9B, 9C)', 'Bahasa Inggris (8A, 8B, 9D)', 'Bahasa Inggris (8B, 9A)', 'Bahasa Inggris (7A, 7B, 8A)', '6', 'Guru & Staf'],
+  [7, 'Ridwan Rohman', 'Guru BK', 'IPA (7Unggulan, 8Unggulan)', 'IPA (9A, 9B)', 'IPA (8A, 8B)', 'IPA (8A, 8B, 9D)', 'IPA (9A, 9C)', 'IPA (9B, 9C, 9D)', '11', 'Guru & Staf'],
+  [8, 'Sulaiman, S.Pd', 'Bendahara 1', '-', '-', '-', 'IPS (8B)', 'IPS (8A, 9B)', 'IPS (9A, 9C, 9D)', '4', 'Guru & Staf'],
+  [9, 'Muhtadi, M.Pd', 'Bendahara 2', 'PKN (8A, 9A, 9D)', '-', '-', 'PKN (9B, 9C)', '-', 'PKN (7A, 7B, 8B)', '8', 'Guru & Staf'],
+  [10, 'Muhammad Mustafa Wibisono', 'TU', '-', '-', '-', '-', '-', '-', '', 'Staf'],
+  [11, 'Basrawi, S.Pd', 'Staff TU', 'Bahasa Indonesia (7Unggulan, 8Unggulan)', 'Bahasa Indonesia (8B, 9A, 9C)', 'Bahasa Indonesia (9B, 9C, 9D)', 'Bahasa Indonesia (9A, 9D)', 'Bahasa Indonesia (8A, 9B)', 'Bahasa Indonesia (8A, 8B)', '9', 'Guru & Staf'],
+  [12, 'Siti Afifah, S.Pd', 'Staff TU', '-', '-', '-', '-', '-', '-', '', 'Staf'],
+  [13, 'Fariqoh Ahmad, S.Pd', 'Kesiswaan 2', 'Tarikh (9G, 9H)', '-', 'Tarikh (9E, 9F)', 'Tarikh (7C, 7D, 8C)', 'Fiqih (9E, 9F)', 'Fiqih (9G, 9H); Tarikh (8D)', '26', 'Guru & Staf'],
+  [14, 'Hossaimah, S.Pd', 'Humas 2', 'Bahasa Indonesia (7C, 7D, 8D)', '-', 'Bahasa Indonesia (7C, 7D, 8C)', 'Bahasa Indonesia (8D); IPA (7C, 7D)', 'Bahasa Indonesia (8C); IPA (7C, 7D)', '-', '32', 'Guru & Staf'],
+  [15, 'Dian Ariantini, S.Pd', 'Guru BK', '-', '-', 'IPS (9E, 9F, 9H)', 'IPS (8D, 9G)', '-', 'IPS (7C, 7D, 8C)', '21', 'Guru & Staf'],
+  [16, 'Drs. H. Imam Bustomi, M.Pd', 'Guru Mata Pelajaran', 'IPA (7A, 7B)', 'Matematika (9E, 9F, 9H)', 'Matematika (9F, 9G, 9H)', 'Matematika (9E, 9G)', 'IPA (7A, 7B)', '-', '3', 'Guru'],
+  [17, 'Ahmad Zaini, S.Pd.I, M.Pd', 'Guru Mata Pelajaran', 'Tauhid (9A, 9B, 9C)', 'Fiqih (7B, 8A); Tauhid (9D)', 'Fiqih (7A, 7B, 8B)', '-', 'Fiqih (7A, 8A, 8B)', '-', '5', 'Guru'],
+  [18, 'Saiful Amir, S.Pd', 'Guru Mata Pelajaran', 'Fiqih (9B, 9C); Tarikh (9A)', 'Fiqih (9B); Tarikh (7A, 8A)', 'Fiqih (9A, 9C, 9D)', 'Tarikh (7A, 7B, 9C)', 'Tarikh (7B, 8B, 9D)', 'Fiqih (9A, 9D); Tarikh (9B)', '7', 'Guru'],
+  [19, 'Ust. Mukarrom', 'Guru Mata Pelajaran', 'Akhlak (9B); Tauhid (8A, 8B)', 'Akhlak (8B, 9A, 9C)', 'Akhlak (8A, 9D)', '-', '-', 'Tauhid (8A, 8B)', '10', 'Guru'],
+  [20, 'Ainur Rofiqi, S.Pd', 'Guru Mata Pelajaran', 'Tauhid (7A, 7B)', 'Tauhid (7A, 7B)', '-', '-', '-', '-', '14', 'Guru'],
+  [21, 'Ahmad Zakki, S.Kom', 'Guru Mata Pelajaran', 'TIK (8B, 9C, 9D)', '-', 'TIK (7B, 9A, 9B)', 'TIK (7A, 8A, 9A)', 'TIK (9B, 9C, 9D)', '-', '15', 'Guru'],
+  [22, 'Dr. Hirtsul Arifin, S.Kom, M.Pd', 'Guru Mata Pelajaran', 'IPS (7A, 7B)', '-', '-', 'IPS (7A, 7B)', '-', '-', '16', 'Guru'],
+  [23, 'HJ. Rupiyati, S.Pd', 'Guru Mata Pelajaran', 'PKN (8C, 8D, 9E)', 'PKN (9F, 9G); Prakarya (9E)', 'Prakarya (7C, 7D)', 'PKN (9H); Prakarya (8C, 9F)', 'Prakarya (8D, 9G, 9H)', '-', '18', 'Guru'],
+  [24, 'Surotul Faizah, S.Pd.I', 'Guru Mata Pelajaran', 'Fiqih (7C, 7D, 8C)', '-', '-', '-', '-', 'Fiqih (8C, 8D)', '20', 'Guru'],
+  [25, 'Wiwin Dwi Mustika, S.Pd', 'Guru Mata Pelajaran', 'TIK (9F, 9G)', '-', 'TIK (7C, 7D, 8D)', 'TIK (8C, 8D, 9E)', 'TIK (8C, 9E, 9G)', 'TIK (9F, 9H)', '23', 'Guru'],
+  [26, 'Ulfah Al-Aluf, S.Pd.I', 'Guru Mata Pelajaran', 'IPA (8C, 8D, 9G)', 'IPA (8C, 8D, 9F)', 'IPA (9E, 9G, 9H)', 'IPA (9E, 9F, 9H)', '-', '-', '24', 'Guru'],
+  [27, 'Nila Husniyah, S.Pd', 'Guru Mata Pelajaran', 'Akhlak (9E, 9F, 9H)', 'Tauhid (9E, 9G, 9H)', '-', '-', 'Tauhid (9F, 9G, 9H)', 'Akhlak (9G); Tauhid (9E, 9F)', '27', 'Guru'],
+  [28, "Syarifatun Nisa', S.Mat", 'Guru Mata Pelajaran', 'Matematika (7C)', 'Matematika (7D, 8C, 8D)', 'Matematika (8C, 8D)', '-', '-', 'Matematika (7C, 7D)', '28', 'Guru'],
+  [29, 'Fatimah Citra Handayani', 'Guru Mata Pelajaran', 'Bahasa Indonesia (9E, 9F, 9H)', 'Bahasa Indonesia (9G, 9H)', '-', '-', '-', 'Bahasa Indonesia (9E, 9F, 9G)', '29', 'Guru'],
+  [30, 'Dra. HJ. Qurrotul Faizah, M.Pd.I', 'Guru Mata Pelajaran', '-', 'PKN (7C, 7D)', '-', '-', '-', '-', '19', 'Guru'],
+  [31, 'Anisatut Toyyibah', 'Guru Mata Pelajaran', 'Akhlak (7D)', 'Akhlak (7C, 8C, 8D)', '-', '-', '-', '-', '22', 'Guru'],
+  [32, 'Riska Ayu Susanti, S.Pd', 'Guru Mata Pelajaran', '-', 'Bahasa Inggris (7C, 7D)', '-', '-', 'Bahasa Inggris (7C, 7D)', '-', '31', 'Guru'],
+  [33, 'Ismil Asiffin, S.Pd', 'Guru Mata Pelajaran', '-', '-', 'Bahasa Inggris (8C, 8D, 9G)', 'Bahasa Inggris (9F, 9G, 9H)', 'Bahasa Inggris (9E, 9F, 9H)', 'Bahasa Inggris (8C, 8D, 9E)', '30', 'Guru'],
+  [34, 'Nurul Qomariah, S.Pd', 'Guru Mata Pelajaran', '-', '-', '-', 'Tauhid (7C, 7D)', 'Tauhid (8C, 8D)', 'Tauhid (7C, 7D)', '25', 'Guru'],
+  [35, 'Abdullah, S.Pd', 'Penjaga Sekolah', '-', '-', '-', '-', '-', '-', '', 'Staf']
+];
+
+function ensureMasterGuruSeedIfEmpty_(ss) {
+  var masterSheet = findLegacyMasterSheet_(ss);
+  if (!masterSheet) {
+    masterSheet = ss.insertSheet('Master_Guru_Staf');
+  }
+  if (masterSheet.getLastRow() === 0) {
+    masterSheet.appendRow([
+      'No', 'Nama (Guru dan Staf)', 'Jabatan Struktural',
+      'Mapel Diampu - Sabtu', 'Mapel Diampu - Ahad', 'Mapel Diampu - Senin',
+      'Mapel Diampu - Selasa', 'Mapel Diampu - Rabu', 'Mapel Diampu - Kamis',
+      'Kode Guru', 'Peran Presensi'
+    ]);
+  }
+  if (masterSheet.getLastRow() <= 1 && DEFAULT_MASTER_GURU_NAA_.length > 0) {
+    masterSheet.getRange(2, 1, DEFAULT_MASTER_GURU_NAA_.length, 11).setValues(DEFAULT_MASTER_GURU_NAA_);
+  }
+}
+
 function syncGuruStafFromMaster_(ss) {
   var guruSheet = ss.getSheetByName(SHEET_NAMES_TAHAP_1.GURU_STAF);
   if (!guruSheet || guruSheet.getLastRow() > 1) return;
+  ensureMasterGuruSeedIfEmpty_(ss);
   var master = getMasterData(ss);
   if (!master || master.length === 0) return;
 
@@ -703,12 +760,22 @@ function syncGuruStafFromMaster_(ss) {
     for (var j = 0; j < mapels.length; j++) {
       if (uniqMapel.indexOf(mapels[j]) === -1) uniqMapel.push(mapels[j]);
     }
+    var derivedPeran = m.peran;
+    if (!derivedPeran) {
+      if (uniqMapel.length === 0) {
+        derivedPeran = 'Staf';
+      } else if (/guru mata pelajaran/i.test(String(m.jabatan || ''))) {
+        derivedPeran = 'Guru';
+      } else {
+        derivedPeran = 'Guru & Staf';
+      }
+    }
     rows.push([
       'GRU-' + String(i + 1).padStart(3, '0'),
       m.kodeGuru !== '' ? String(m.kodeGuru) : '',
       m.nama,
       m.jabatan || '-',
-      m.peran || 'Guru',
+      derivedPeran,
       uniqMapel.join(', ') || '-',
       '',
       '',
@@ -1484,6 +1551,14 @@ function apiGetTeacherAttendance(sessionToken, tanggalTarget) {
   return { logs: logs };
 }
 
+function apiGetGuruDirectory(sessionToken) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  resolveAuthSession_(ss, sessionToken);
+  syncGuruStafFromMaster_(ss);
+  var rows = crudList_(ss, SHEET_NAMES_TAHAP_1.GURU_STAF);
+  return { rows: rows };
+}
+
 function apiGetUsers(sessionToken) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var user = resolveAuthSession_(ss, sessionToken);
@@ -1621,6 +1696,13 @@ function handlePortalPost_(ss, action, payload) {
       return createJsonResponse({
         status: 'success',
         data: apiGetTeacherAttendance(token, payload.tanggal || '')
+      });
+    }
+
+    if (action === 'portal_get_guru_directory') {
+      return createJsonResponse({
+        status: 'success',
+        data: apiGetGuruDirectory(token)
       });
     }
 
