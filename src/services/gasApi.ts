@@ -313,6 +313,15 @@ export async function saveUserAccount(webAppUrl: string, data: UserAccountRow) {
   return res.data;
 }
 
+export async function unlockUserLogin(webAppUrl: string, email: string) {
+  const res = await callGasPost<{ data: { status: string; email: string; message: string } }>(
+    webAppUrl,
+    'portal_unlock_user',
+    { email }
+  );
+  return res.data;
+}
+
 export async function fetchActivityLogs(
   webAppUrl: string,
   limit = 100

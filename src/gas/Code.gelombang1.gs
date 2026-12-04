@@ -162,20 +162,30 @@ function doGet(e) {
  * maupun Presensi_Guru_dengan_Mapel_SMP_NAA 02.
  */
 function setupTahap1() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) {
+    throw new Error('Spreadsheet aktif tidak ditemukan. Buka Apps Script melalui Google Sheets: Ekstensi > Apps Script.');
+  }
+  return setupTahap1Internal_(ss, true);
+}
+
+function setupTahap1Internal_(ss, allowEditorUnlock) {
   var lock = LockService.getScriptLock();
   lock.waitLock(30000);
   try {
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
-    if (!ss) {
-      throw new Error('Spreadsheet aktif tidak ditemukan. Buka Apps Script melalui Google Sheets: Ekstensi > Apps Script.');
-    }
-
     ensureTahap1Sheets_(ss);
     seedDefaultTahunAjaran_(ss);
     seedInitialAdminUser_(ss);
     syncGuruStafFromMaster_(ss);
 
-    var migrasiHasil = migrasiRapikanSiswaInternal_(ss);
+    var cache = CacheService.getScriptCache();
+    var unlockActive = Boolean(allowEditorUnlock && cache.get('EDITOR_SETUP_UNLOCK'));
+    if (unlockActive) {
+      // Satu kali pakai: langsung hapus tanda buka kunci agar Setup otomatis terkunci kembali
+      cache.remove('EDITOR_SETUP_UNLOCK');
+    }
+
+    var migrasiHasil = migrasiRapikanSiswaInternal_(ss, unlockActive);
     var cleanupHasil = bersihkanKelasNonAktifDiSheets_(ss);
     seedKelasFromStudents_(ss);
 
@@ -185,7 +195,8 @@ function setupTahap1() {
         ((cleanupHasil.fixedSiswa > 0 || cleanupHasil.removedFakeClasses > 0)
           ? ' Perbaikan non-kelas: ' + cleanupHasil.fixedSiswa + ' siswa, ' + cleanupHasil.removedFakeClasses + ' kelas palsu dihapus.'
           : '')
-      : 'Inisialisasi sheet Tahap 1 & penataan siswa: ' + migrasiHasil.inserted + ' baru, ' + migrasiHasil.skippedExisting + ' dilewati.';
+      : (unlockActive ? '[DARI BUKA KUNCI EDITOR] ' : '') +
+        'Penataan siswa: ' + migrasiHasil.inserted + ' baru ditambahkan, ' + migrasiHasil.skippedExisting + ' sudah ada (tidak ditimpa).';
 
     writeActivityLog_(ss, {
       email: actorEmail,
@@ -206,13 +217,52 @@ function setupTahap1() {
           ((cleanupHasil.fixedSiswa > 0 || cleanupHasil.removedFakeClasses > 0)
             ? ' Dirapikan: ' + cleanupHasil.fixedSiswa + ' status non-kelas & ' + cleanupHasil.removedFakeClasses + ' nama kelas bukan kelas aktif dihapus.'
             : '')
-        : 'Setup Tahap 1 selesai. ' + migrasiHasil.total + ' data siswa rapi tersedia di sheet Siswa.',
+        : 'Setup Tahap 1 selesai. ' + migrasiHasil.inserted + ' siswa baru ditambahkan; total ' + migrasiHasil.total + ' data siswa rapi tersedia di sheet Siswa.',
       migrasi: migrasiHasil,
       cleanup: cleanupHasil
     };
   } finally {
     lock.releaseLock();
   }
+}
+
+/**
+ * KHUSUS ADMIN & HANYA LEWAT EDITOR APPS SCRIPT (tidak ada jalur dari web/doPost):
+ * Jalankan fungsi ini jika Admin sengaja ingin membuka kunci Setup 1x (berlaku 10 menit)
+ * untuk menyusul menambahkan NO_Induk baru dari DATABASE 03-12-2026 tanpa menimpa data yang sudah ada.
+ */
+function bukaKunciSetupDariEditor() {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) throw new Error('Spreadsheet aktif tidak ditemukan.');
+  ensureTahap1Sheets_(ss);
+
+  var activeEmail = getGoogleUserEmailSafe_();
+  if (activeEmail) {
+    var u = findUserByEmail_(ss, activeEmail);
+    if (u && u.peran !== ROLES_ADMIN.ADMIN) {
+      throw new Error('Ditolak: hanya Admin/TU yang boleh membuka kunci Setup.');
+    }
+  }
+
+  CacheService.getScriptCache().put('EDITOR_SETUP_UNLOCK', '1', 600); // 10 menit, 1x pakai
+  var actor = activeEmail || getEffectiveEmailSafe_() || 'admin-editor';
+  writeActivityLog_(ss, {
+    email: actor,
+    nama: 'Admin Editor Apps Script',
+    peran: ROLES_ADMIN.ADMIN,
+    aksi: 'BUKA_KUNCI_SETUP',
+    targetSheet: SHEET_NAMES_TAHAP_1.SISWA,
+    idData: 'SETUP-UNLOCK',
+    ringkasan: 'Admin membuka kunci Setup 1x via editor Apps Script (berlaku 10 menit, hanya menambah siswa yang belum ada).'
+  });
+  Logger.log('Kunci Setup dibuka untuk 1x pemakaian (berlaku 10 menit). Silakan jalankan setupTahap1() sekarang.');
+  return { status: 'unlocked', expiresInSeconds: 600 };
+}
+
+function kunciKembaliSetupDariEditor() {
+  CacheService.getScriptCache().remove('EDITOR_SETUP_UNLOCK');
+  Logger.log('Kunci Setup dipastikan terkunci kembali.');
+  return { status: 'locked' };
 }
 
 function perbaikiKelasNonAktif() {
@@ -352,11 +402,18 @@ function requireRole_(user, allowedRoles) {
 
 function getAllowedClassesForUser_(user) {
   if (!user) return [];
-  if (user.peran !== ROLES_ADMIN.GURU) return null; // null = semua kelas boleh (non-Guru)
+  // Hanya peran non-Guru (Admin/TU, Operator Kesiswaan, Kepala Sekolah) yang boleh mengakses SEMUA kelas
+  if (user.peran !== ROLES_ADMIN.GURU) return null;
   var raw = String(user.kelasDiampu || '').trim();
-  if (!raw || raw === '-') return []; // Kelas_Diampu kosong = tidak ada akses kelas
-  if (raw.toUpperCase() === 'SEMUA' || raw === '*') return null;
-  return raw.split(/[;,|]+/).map(function(c) { return c.trim().toUpperCase(); }).filter(Boolean);
+  // Untuk Guru: kosong, '-', '*', atau 'SEMUA' diperlakukan sebagai daftar kosong [] (tanpa akses kelas)
+  if (!raw || raw === '-' || raw.toUpperCase() === 'SEMUA' || raw === '*') {
+    return [];
+  }
+  return raw.split(/[;,|]+/).map(function(c) {
+    return normalizeActiveClassName_(c) || c.trim().toUpperCase();
+  }).filter(function(c) {
+    return isActiveClassName_(c);
+  });
 }
 
 function apiGetSessionInfo(sessionToken) {
@@ -411,6 +468,37 @@ function apiGetSessionInfo(sessionToken) {
   };
 }
 
+function clearLoginLockForEmail_(cache, targetEmail) {
+  var clean = String(targetEmail || '').trim().toLowerCase();
+  if (!clean) return;
+  cache.remove('PORTAL_PIN_LOCK_' + clean);
+  cache.remove('PORTAL_PIN_FAIL_' + clean);
+  cache.remove('PORTAL_PIN_LOCKLOG_' + clean);
+}
+
+function writeThrottledFailLog_(ss, cache, entry) {
+  var globalKey = 'PORTAL_GLOBAL_FAIL_LOG_CNT';
+  var cnt = parseInt(cache.get(globalKey) || '0', 10);
+  if (cnt >= 16) {
+    return; // Sudah dibatasi dalam jendela 5 menit agar Log_Aktivitas tidak kebanjiran
+  }
+  if (cnt === 15) {
+    cache.put(globalKey, '16', 300);
+    writeActivityLog_(ss, {
+      email: '-',
+      nama: 'Proteksi Log',
+      peran: '-',
+      aksi: 'LOGIN_GAGAL_TERBATAS',
+      targetSheet: SHEET_NAMES_TAHAP_1.PENGGUNA,
+      idData: 'THROTTLE',
+      ringkasan: 'Pencatatan LOGIN_GAGAL dijeda maks 5 menit (>15 kegagalan beruntun) agar log tidak penuh.'
+    });
+    return;
+  }
+  cache.put(globalKey, String(cnt + 1), 300);
+  writeActivityLog_(ss, entry);
+}
+
 function apiLoginWithEmailPin(email, pin) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   ensureTahap1Sheets_(ss);
@@ -432,16 +520,22 @@ function apiLoginWithEmailPin(email, pin) {
   var cache = CacheService.getScriptCache();
   var lockKey = 'PORTAL_PIN_LOCK_' + cleanEmail;
   var failKey = 'PORTAL_PIN_FAIL_' + cleanEmail;
+  var lockLogKey = 'PORTAL_PIN_LOCKLOG_' + cleanEmail;
+
   if (cache.get(lockKey)) {
-    writeActivityLog_(ss, {
-      email: cleanEmail,
-      nama: '-',
-      peran: '-',
-      aksi: 'LOGIN_GAGAL',
-      targetSheet: SHEET_NAMES_TAHAP_1.PENGGUNA,
-      idData: '-',
-      ringkasan: 'Percobaan masuk ditolak (status masih terkunci 15 menit)'
-    });
+    // Saat status sudah terkunci 15 menit, catat maksimal 1x saja agar tidak membanjiri Log_Aktivitas
+    if (!cache.get(lockLogKey)) {
+      cache.put(lockLogKey, '1', 900);
+      writeThrottledFailLog_(ss, cache, {
+        email: cleanEmail,
+        nama: '-',
+        peran: '-',
+        aksi: 'LOGIN_GAGAL',
+        targetSheet: SHEET_NAMES_TAHAP_1.PENGGUNA,
+        idData: '-',
+        ringkasan: 'Percobaan masuk ditolak (akun sedang terkunci 15 menit)'
+      });
+    }
     throw new Error('Terlalu banyak percobaan masuk gagal (5 kali). Coba lagi setelah 15 menit.');
   }
 
@@ -466,8 +560,9 @@ function apiLoginWithEmailPin(email, pin) {
 
     if (fails >= 5) {
       cache.put(lockKey, 'LOCKED', 900); // 15 menit
+      cache.put(lockLogKey, '1', 900);
       cache.remove(failKey);
-      writeActivityLog_(ss, {
+      writeThrottledFailLog_(ss, cache, {
         email: cleanEmail,
         nama: user ? user.nama : '-',
         peran: user ? user.peran : '-',
@@ -480,7 +575,7 @@ function apiLoginWithEmailPin(email, pin) {
     }
 
     cache.put(failKey, String(fails), 900);
-    writeActivityLog_(ss, {
+    writeThrottledFailLog_(ss, cache, {
       email: cleanEmail,
       nama: user ? user.nama : '-',
       peran: user ? user.peran : '-',
@@ -492,7 +587,7 @@ function apiLoginWithEmailPin(email, pin) {
     throw new Error('Email atau PIN tidak cocok. Silakan periksa kembali.');
   }
 
-  cache.remove(failKey);
+  clearLoginLockForEmail_(cache, cleanEmail);
   var token = Utilities.getUuid();
   cache.put('SESS_' + token, JSON.stringify({ email: user.email, peran: user.peran }), 21600); // 6 jam
   updateLastLogin_(ss, user.email);
@@ -513,6 +608,55 @@ function apiLoginWithEmailPin(email, pin) {
     sessionToken: token,
     user: user
   };
+}
+
+function apiUnlockUserLogin(sessionToken, targetEmail) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  var adminUser = resolveAuthSession_(ss, sessionToken);
+  requireRole_(adminUser, [ROLES_ADMIN.ADMIN]);
+
+  var cleanTarget = String(targetEmail || '').trim().toLowerCase();
+  if (!cleanTarget) {
+    throw new Error('Email pengguna yang akan dibuka kuncinya wajib diisi.');
+  }
+  clearLoginLockForEmail_(CacheService.getScriptCache(), cleanTarget);
+
+  writeActivityLog_(ss, {
+    email: adminUser.email,
+    nama: adminUser.nama,
+    peran: adminUser.peran,
+    aksi: 'BUKA_KUNCI_LOGIN',
+    targetSheet: SHEET_NAMES_TAHAP_1.PENGGUNA,
+    idData: cleanTarget,
+    ringkasan: 'Admin membuka kunci login untuk akun ' + cleanTarget
+  });
+
+  return {
+    status: 'success',
+    email: cleanTarget,
+    message: 'Kunci login sementara untuk ' + cleanTarget + ' berhasil dibuka.'
+  };
+}
+
+function bukaKunciAkunDariEditor(targetEmail) {
+  var ss = SpreadsheetApp.getActiveSpreadsheet();
+  if (!ss) throw new Error('Spreadsheet aktif tidak ditemukan.');
+  ensureTahap1Sheets_(ss);
+  var cleanTarget = String(targetEmail || '').trim().toLowerCase();
+  if (!cleanTarget) throw new Error('Masukkan alamat email pada parameter fungsi.');
+  clearLoginLockForEmail_(CacheService.getScriptCache(), cleanTarget);
+  var actor = getGoogleUserEmailSafe_() || getEffectiveEmailSafe_() || 'admin-editor';
+  writeActivityLog_(ss, {
+    email: actor,
+    nama: 'Admin Editor Apps Script',
+    peran: ROLES_ADMIN.ADMIN,
+    aksi: 'BUKA_KUNCI_LOGIN',
+    targetSheet: SHEET_NAMES_TAHAP_1.PENGGUNA,
+    idData: cleanTarget,
+    ringkasan: 'Admin membuka kunci login via editor Apps Script untuk ' + cleanTarget
+  });
+  Logger.log('Kunci login dibuka untuk: ' + cleanTarget);
+  return { status: 'unlocked', email: cleanTarget };
 }
 
 function updateLastLogin_(ss, email) {
@@ -1032,12 +1176,12 @@ function bersihkanKelasNonAktifDiSheets_(ss) {
   return { fixedSiswa: fixedSiswa, removedFakeClasses: removedFakeClasses };
 }
 
-function migrasiRapikanSiswaInternal_(ss) {
+function migrasiRapikanSiswaInternal_(ss, allowAppendMissing) {
   var legacySheet = findSheetFlexible(ss, [SHEET_NAMES_TAHAP_1.LEGACY_SISWA, 'DATABASE', 'Data Siswa'], ['database 03']);
   var siswaSheet = ss.getSheetByName(SHEET_NAMES_TAHAP_1.SISWA);
   var existingCount = Math.max(siswaSheet ? siswaSheet.getLastRow() - 1 : 0, 0);
-  // Kunci penimpaan: jika sheet Siswa sudah terisi data, jangan timpa atau ubah dari sheet lama
-  if (siswaSheet && siswaSheet.getLastRow() > 1) {
+  // Kunci penimpaan: jika sheet Siswa sudah terisi data, tetap terkunci kecuali Admin sengaja membuka 1x lewat editor
+  if (siswaSheet && siswaSheet.getLastRow() > 1 && !allowAppendMissing) {
     return {
       locked: true,
       inserted: 0,
@@ -1276,16 +1420,18 @@ function apiRunSetupAndNormalize(sessionToken) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var user = resolveAuthSession_(ss, sessionToken);
   requireRole_(user, [ROLES_ADMIN.ADMIN]);
-  return setupTahap1();
+  // Dari tombol web: allowEditorUnlock selalu false, tidak pernah bisa membuka kunci migrasi
+  return setupTahap1Internal_(ss, false);
 }
 
 function apiGetDashboard(sessionToken) {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
   var user = resolveAuthSession_(ss, sessionToken);
   var allowedClasses = getAllowedClassesForUser_(user);
+  var hasNoClassAccess = (allowedClasses !== null && allowedClasses.length === 0);
 
-  var allSiswa = crudList_(ss, SHEET_NAMES_TAHAP_1.SISWA);
-  var scopedSiswa = allowedClasses
+  var allSiswa = hasNoClassAccess ? [] : crudList_(ss, SHEET_NAMES_TAHAP_1.SISWA);
+  var scopedSiswa = (allowedClasses !== null)
     ? allSiswa.filter(function(s) {
         return allowedClasses.indexOf(String(s.Kelas_Saat_Ini || '').toUpperCase()) !== -1;
       })
@@ -1295,23 +1441,27 @@ function apiGetDashboard(sessionToken) {
     return String(s.Status_Siswa || '').toLowerCase() === 'aktif';
   });
 
-  var kelasList = crudList_(ss, SHEET_NAMES_TAHAP_1.KELAS).filter(function(k) {
-    if (String(k.Status_Aktif || '').toLowerCase() !== 'aktif') return false;
-    if (!isActiveClassName_(k.Nama_Kelas)) return false;
-    if (allowedClasses && allowedClasses.indexOf(String(k.Nama_Kelas || '').toUpperCase()) === -1) return false;
-    return true;
-  });
+  var kelasList = hasNoClassAccess
+    ? []
+    : crudList_(ss, SHEET_NAMES_TAHAP_1.KELAS).filter(function(k) {
+        if (String(k.Status_Aktif || '').toLowerCase() !== 'aktif') return false;
+        if (!isActiveClassName_(k.Nama_Kelas)) return false;
+        if (allowedClasses !== null && allowedClasses.indexOf(String(k.Nama_Kelas || '').toUpperCase()) === -1) return false;
+        return true;
+      });
 
   var taList = crudList_(ss, SHEET_NAMES_TAHAP_1.TAHUN_AJARAN);
   var taAktif = taList.filter(function(t) { return String(t.Status || '').toLowerCase() === 'aktif'; })[0] || taList[0] || null;
 
   var tz = getSchoolTimeZone(ss);
   var todayISO = Utilities.formatDate(new Date(), tz, 'yyyy-MM-dd');
-  var absensiToday = crudList_(ss, SHEET_NAMES_TAHAP_1.ABSENSI_SISWA).filter(function(a) {
-    if (a.Tanggal !== todayISO) return false;
-    if (allowedClasses && allowedClasses.indexOf(String(a.Kelas || '').toUpperCase()) === -1) return false;
-    return true;
-  });
+  var absensiToday = hasNoClassAccess
+    ? []
+    : crudList_(ss, SHEET_NAMES_TAHAP_1.ABSENSI_SISWA).filter(function(a) {
+        if (a.Tanggal !== todayISO) return false;
+        if (allowedClasses !== null && allowedClasses.indexOf(String(a.Kelas || '').toUpperCase()) === -1) return false;
+        return true;
+      });
 
   var putra = siswaAktif.filter(function(s) { return s.JK === 'L'; }).length;
   var putri = siswaAktif.filter(function(s) { return s.JK === 'P'; }).length;
@@ -1339,7 +1489,7 @@ function getWaliKelasMap_(ss) {
     var namaKelas = String(kelasRows[i].Nama_Kelas || '').trim().toUpperCase();
     var wali = String(kelasRows[i].Wali_Kelas || '').trim();
     if (!namaKelas || !wali || wali === '-') continue;
-    map[namaKelas] = wali.replace(/\s+/g, ' ').toLowerCase();
+    map[namaKelas] = wali.toLowerCase();
   }
   return map;
 }
@@ -1349,8 +1499,8 @@ function isWaliKelasOf_(user, kelasSiswa, waliKelasMap) {
   var assignedWali = waliKelasMap[String(kelasSiswa || '').trim().toUpperCase()];
   if (!assignedWali) return false;
   var uEmail = String(user.email || '').trim().toLowerCase();
-  var uNama = String(user.nama || '').replace(/\s+/g, ' ').trim().toLowerCase();
-  return (uEmail && assignedWali === uEmail) || (uNama && assignedWali === uNama);
+  // Pencocokan wajib memakai Email Google (menghindari kesalahan nama guru yang mirip)
+  return Boolean(uEmail && assignedWali === uEmail);
 }
 
 function apiGetStudents(sessionToken, filters) {
@@ -1358,6 +1508,9 @@ function apiGetStudents(sessionToken, filters) {
   var user = resolveAuthSession_(ss, sessionToken);
   var allowedClasses = getAllowedClassesForUser_(user);
   var isFullStudentAccess = (user.peran === ROLES_ADMIN.ADMIN || user.peran === ROLES_ADMIN.KESISWAAN);
+  if (allowedClasses !== null && allowedClasses.length === 0) {
+    return { students: [], total: 0, canEdit: isFullStudentAccess };
+  }
   var isGuru = user.peran === ROLES_ADMIN.GURU;
   var waliKelasMap = isFullStudentAccess ? null : getWaliKelasMap_(ss);
 
@@ -1373,7 +1526,7 @@ function apiGetStudents(sessionToken, filters) {
     var sKelas = String(s.Kelas_Saat_Ini || '').trim().toUpperCase();
     var sStatus = String(s.Status_Siswa || 'Aktif').trim();
 
-    if (allowedClasses && allowedClasses.indexOf(sKelas) === -1) continue;
+    if (allowedClasses !== null && allowedClasses.indexOf(sKelas) === -1) continue;
     if (statusFilter === 'Non-Aktif') {
       if (sStatus.toLowerCase() === 'aktif') continue;
     } else if (statusFilter && statusFilter !== 'Semua' && sStatus.toLowerCase() !== statusFilter.toLowerCase()) {
@@ -1608,13 +1761,13 @@ function apiGetDailyAttendance(sessionToken, kelas, tanggal) {
 
   var cleanKelas = String(kelas || '').trim().toUpperCase();
   var cleanTgl = normalizeStudentDate_(tanggal);
-  if (allowedClasses && allowedClasses.length === 0) {
-    throw new Error('Akun Guru Anda belum memiliki daftar Kelas_Diampu. Hubungi Admin/TU.');
+  if (allowedClasses !== null && allowedClasses.length === 0) {
+    throw new Error('Akun Guru Anda belum memiliki akses kelas aktif pada Kelas_Diampu. Hubungi Admin/TU.');
   }
   if (!cleanKelas || !cleanTgl) {
     throw new Error('Kelas dan Tanggal wajib dipilih.');
   }
-  if (allowedClasses && allowedClasses.indexOf(cleanKelas) === -1) {
+  if (allowedClasses !== null && allowedClasses.indexOf(cleanKelas) === -1) {
     throw new Error('Anda tidak memiliki akses untuk kelas ' + cleanKelas + '.');
   }
 
@@ -1665,10 +1818,10 @@ function apiSaveDailyAttendance(sessionToken, kelas, tanggal, entries) {
   var cleanKelas = String(kelas || '').trim().toUpperCase();
   var cleanTgl = normalizeStudentDate_(tanggal);
   var allowedClasses = getAllowedClassesForUser_(user);
-  if (allowedClasses && allowedClasses.length === 0) {
-    throw new Error('Akses ditolak: akun Guru Anda belum memiliki daftar Kelas_Diampu.');
+  if (allowedClasses !== null && allowedClasses.length === 0) {
+    throw new Error('Akses ditolak: akun Guru Anda belum memiliki akses kelas aktif pada Kelas_Diampu.');
   }
-  if (allowedClasses && allowedClasses.indexOf(cleanKelas) === -1) {
+  if (allowedClasses !== null && allowedClasses.indexOf(cleanKelas) === -1) {
     throw new Error('Akses ditolak untuk menyimpan absensi kelas ' + cleanKelas + '.');
   }
   if (!cleanKelas || !cleanTgl || !Array.isArray(entries) || entries.length === 0) {
@@ -1767,13 +1920,13 @@ function apiGetMonthlyRecap(sessionToken, kelas, bulan) {
 
   var cleanKelas = String(kelas || '').trim().toUpperCase();
   var cleanBulan = String(bulan || '').trim();
-  if (allowedClasses && allowedClasses.length === 0) {
-    throw new Error('Akun Guru Anda belum memiliki daftar Kelas_Diampu. Hubungi Admin/TU.');
+  if (allowedClasses !== null && allowedClasses.length === 0) {
+    throw new Error('Akun Guru Anda belum memiliki akses kelas aktif pada Kelas_Diampu. Hubungi Admin/TU.');
   }
   if (!cleanKelas || !/^\d{4}-\d{2}$/.test(cleanBulan)) {
     throw new Error('Kelas dan Bulan (YYYY-MM) wajib dipilih.');
   }
-  if (cleanKelas !== 'SEMUA' && allowedClasses && allowedClasses.indexOf(cleanKelas) === -1) {
+  if (cleanKelas !== 'SEMUA' && allowedClasses !== null && allowedClasses.indexOf(cleanKelas) === -1) {
     throw new Error('Akses ditolak untuk melihat rekap kelas ' + cleanKelas + '.');
   }
 
@@ -1781,7 +1934,7 @@ function apiGetMonthlyRecap(sessionToken, kelas, bulan) {
     if (String(s.Status_Siswa || '').toLowerCase() !== 'aktif') return false;
     var sk = String(s.Kelas_Saat_Ini || '').trim().toUpperCase();
     if (cleanKelas !== 'SEMUA' && sk !== cleanKelas) return false;
-    if (allowedClasses && allowedClasses.indexOf(sk) === -1) return false;
+    if (allowedClasses !== null && allowedClasses.indexOf(sk) === -1) return false;
     return true;
   });
 
@@ -1789,7 +1942,7 @@ function apiGetMonthlyRecap(sessionToken, kelas, bulan) {
     if (String(a.Bulan || '') !== cleanBulan) return false;
     var ak = String(a.Kelas || '').trim().toUpperCase();
     if (cleanKelas !== 'SEMUA' && ak !== cleanKelas) return false;
-    if (allowedClasses && allowedClasses.indexOf(ak) === -1) return false;
+    if (allowedClasses !== null && allowedClasses.indexOf(ak) === -1) return false;
     return true;
   });
 
@@ -1876,7 +2029,10 @@ function apiSaveUser(sessionToken, payload) {
   var id = String(payload.ID_Pengguna || ('USR-' + Date.now())).trim();
   var peranClean = String(payload.Peran).trim();
   var kelasDiampuClean = String(payload.Kelas_Diampu || '').trim().toUpperCase();
-  // Hapus default SEMUA untuk Guru: jika dikosongkan, tetap kosong (= tanpa akses kelas)
+  // Hanya peran non-Guru yang boleh memakai SEMUA
+  if (peranClean === ROLES_ADMIN.GURU && (kelasDiampuClean === 'SEMUA' || kelasDiampuClean === '*')) {
+    throw new Error('Untuk peran Guru tidak diperbolehkan memakai SEMUA. Sebutkan daftar kelas (misal: 7A, 7B) atau kosongkan.');
+  }
   if (!kelasDiampuClean && peranClean !== ROLES_ADMIN.GURU) {
     kelasDiampuClean = 'SEMUA';
   }
@@ -2035,6 +2191,10 @@ function handlePortalPost_(ss, action, payload) {
 
     if (action === 'portal_save_user') {
       return createJsonResponse({ status: 'success', data: apiSaveUser(token, payload.data || {}) });
+    }
+
+    if (action === 'portal_unlock_user') {
+      return createJsonResponse({ status: 'success', data: apiUnlockUserLogin(token, payload.email) });
     }
 
     if (action === 'portal_get_activity_logs') {

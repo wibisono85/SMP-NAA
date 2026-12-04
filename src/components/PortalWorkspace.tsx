@@ -32,6 +32,7 @@ import {
   saveStudent,
   saveUserAccount,
   toggleStudentStatus,
+  unlockUserLogin,
 } from '../services/gasApi';
 import {
   ActivityLogRow,
@@ -352,19 +353,25 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       notify('Tampilkan data siswa terlebih dahulu.', 'err');
       return;
     }
-    const cleanRows = students.map((s) => ({
-      NO_Induk: s.NO_Induk,
-      NISN: s.NISN,
-      Nama_Lengkap: s.Nama_Lengkap,
-      JK: s.JK,
-      Tempat_Lahir: s.Tempat_Lahir,
-      Tanggal_Lahir: s.Tanggal_Lahir,
-      Kelas_Saat_Ini: s.Kelas_Saat_Ini,
-      Status_Siswa: s.Status_Siswa,
-      Nama_Wali: s.Nama_Wali,
-      Kontak_Wali: s.Kontak_Wali,
-      Divisi: s.Divisi,
-    }));
+    const includeKontak = canEditStudents || students.some((s) => Boolean(s.Kontak_Wali));
+    const cleanRows = students.map((s) => {
+      const row: Record<string, string> = {
+        NO_Induk: s.NO_Induk,
+        NISN: s.NISN,
+        Nama_Lengkap: s.Nama_Lengkap,
+        JK: s.JK,
+        Tempat_Lahir: s.Tempat_Lahir,
+        Tanggal_Lahir: s.Tanggal_Lahir,
+        Kelas_Saat_Ini: s.Kelas_Saat_Ini,
+        Status_Siswa: s.Status_Siswa,
+        Nama_Wali: s.Nama_Wali,
+      };
+      if (includeKontak) {
+        row.Kontak_Wali = s.Kontak_Wali || '';
+      }
+      row.Divisi = s.Divisi;
+      return row;
+    });
     const ws = XLSX.utils.json_to_sheet(cleanRows);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, 'Data_Siswa');
@@ -488,6 +495,16 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       await saveUserAccount(webAppUrl, userForm);
       setUserModalOpen(false);
       notify('Data pengguna berhasil disimpan.', 'ok');
+      void loadUsersAndLogs();
+    } catch (err) {
+      handleApiError(err);
+    }
+  }
+
+  async function handleUnlockUser(email: string) {
+    try {
+      const res = await unlockUserLogin(webAppUrl, email);
+      notify(res.message, 'ok');
       void loadUsersAndLogs();
     } catch (err) {
       handleApiError(err);
@@ -1472,7 +1489,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                         <td className="py-2 px-3 text-xs">{u.Kelas_Diampu}</td>
                         <td className="py-2 px-3 text-xs">{u.Status_Aktif}</td>
                         {canEditUsers && (
-                          <td className="py-2 px-3">
+                          <td className="py-2 px-3 whitespace-nowrap space-x-1.5">
                             <button
                               type="button"
                               onClick={() => {
@@ -1482,6 +1499,13 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                               className="px-2.5 py-1 text-xs font-semibold border border-slate-300 rounded-md hover:bg-slate-100 cursor-pointer"
                             >
                               Ubah
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => void handleUnlockUser(u.Email_Google)}
+                              className="px-2.5 py-1 text-xs font-semibold border border-amber-300 bg-amber-50 text-amber-800 rounded-md hover:bg-amber-100 cursor-pointer"
+                            >
+                              Buka Kunci
                             </button>
                           </td>
                         )}
