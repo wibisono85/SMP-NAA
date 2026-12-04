@@ -79,7 +79,7 @@ const EMPTY_USER: UserAccountRow = {
   Email_Google: '',
   Nama_Lengkap: '',
   Peran: 'Guru',
-  Kelas_Diampu: 'SEMUA',
+  Kelas_Diampu: '',
   Mapel_Diampu: '-',
   Status_Aktif: 'Aktif',
 };
@@ -637,7 +637,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                 <div className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
                   {dashboard?.stats.totalNonAktif ?? 0}
                 </div>
-                <div className="text-xs text-slate-500 mt-1">Berhenti / Mutasi / Lulus</div>
+                <div className="text-xs text-slate-500 mt-1">Berhenti / Mutasi / Lulus / Lainnya</div>
               </div>
             </div>
 
@@ -667,7 +667,7 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                 </button>
               </div>
               <p className="text-xs text-slate-500">
-                Kunci penghubung siswa menggunakan <strong>NO Induk</strong>. Siswa berstatus Berhenti/Mutasi/Lulus otomatis tidak masuk daftar absensi kelas.
+                Kunci penghubung siswa menggunakan <strong>NO Induk</strong>. Siswa non-aktif (Berhenti, Mutasi, Lulus, Meninggal, Tidak Naik, dll.) otomatis tidak masuk daftar absensi kelas.
               </p>
             </div>
           </div>
@@ -762,9 +762,14 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                 className="w-full px-3 py-2 text-sm border border-slate-300 rounded-lg bg-white"
               >
                 <option value="Aktif">Status: Aktif</option>
+                <option value="Non-Aktif">Semua Non-Aktif</option>
                 <option value="Berhenti">Status: Berhenti</option>
                 <option value="Mutasi">Status: Mutasi</option>
                 <option value="Lulus">Status: Lulus</option>
+                <option value="Meninggal">Status: Meninggal</option>
+                <option value="Tidak Naik">Status: Tidak Naik</option>
+                <option value="Tidak Naik Kelas">Status: Tidak Naik Kelas</option>
+                <option value="Nonaktif">Status: Nonaktif</option>
                 <option value="Semua">Semua Status</option>
               </select>
             </div>
@@ -1619,6 +1624,22 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                   <option value="Berhenti">Berhenti</option>
                   <option value="Mutasi">Mutasi</option>
                   <option value="Lulus">Lulus</option>
+                  <option value="Meninggal">Meninggal</option>
+                  <option value="Tidak Naik">Tidak Naik</option>
+                  <option value="Tidak Naik Kelas">Tidak Naik Kelas</option>
+                  <option value="Nonaktif">Nonaktif</option>
+                  {![
+                    'Aktif',
+                    'Berhenti',
+                    'Mutasi',
+                    'Lulus',
+                    'Meninggal',
+                    'Tidak Naik',
+                    'Tidak Naik Kelas',
+                    'Nonaktif',
+                  ].includes(studentForm.Status_Siswa) && (
+                    <option value={studentForm.Status_Siswa}>{studentForm.Status_Siswa}</option>
+                  )}
                 </select>
               </div>
               <div>
@@ -1790,7 +1811,17 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Peran</label>
                 <select
                   value={userForm.Peran}
-                  onChange={(e) => setUserForm({ ...userForm, Peran: e.target.value as PortalRole })}
+                  onChange={(e) => {
+                    const nextRole = e.target.value as PortalRole;
+                    setUserForm({
+                      ...userForm,
+                      Peran: nextRole,
+                      Kelas_Diampu:
+                        nextRole === 'Guru' && userForm.Kelas_Diampu.trim().toUpperCase() === 'SEMUA'
+                          ? ''
+                          : userForm.Kelas_Diampu,
+                    });
+                  }}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg bg-white"
                 >
                   <option value="Guru">Guru</option>
@@ -1803,10 +1834,15 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Kelas Diampu</label>
                 <input
                   value={userForm.Kelas_Diampu}
-                  placeholder="Misal: 7A,7B atau SEMUA"
+                  placeholder={userForm.Peran === 'Guru' ? 'Misal: 7A,7B (kosong = tanpa akses)' : 'Misal: SEMUA atau 7A,7B'}
                   onChange={(e) => setUserForm({ ...userForm, Kelas_Diampu: e.target.value })}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg"
                 />
+                {userForm.Peran === 'Guru' && (
+                  <p className="text-[11px] text-slate-500 mt-1">
+                    Kosong = belum punya akses kelas. Isi kelas dipisah koma, misal: 7A, 7B.
+                  </p>
+                )}
               </div>
               <div>
                 <label className="block text-xs font-semibold text-slate-600 mb-1">Mapel Diampu</label>

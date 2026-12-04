@@ -367,13 +367,27 @@ export const SetupWorkbench: React.FC<SetupWorkbenchProps> = ({ onBack, backLabe
         }
         const rawKelas = iKelas >= 0 ? (row[iKelas] || '').trim().toUpperCase() : '';
         const rawLulus = iLulus >= 0 ? (row[iLulus] || '').trim() : '';
+        const isValidClass = /^[789][\s\-]*[A-Z][A-Z0-9\s\-]*$/.test(rawKelas);
         let status = 'Aktif';
-        let cleanKelas = rawKelas;
-        if (rawKelas === 'BERHENTI' || rawKelas === 'KELUAR') {
-          status = 'Berhenti';
-          cleanKelas = '';
+        let cleanKelas = isValidClass ? rawKelas.replace(/^([789])[\s\-]+/, '$1').replace(/\s+/g, '') : '';
+        if (!isValidClass) {
+          if (/^(BERHENTI|KELUAR|DO)$/i.test(rawKelas)) {
+            status = 'Berhenti';
+          } else if (/^(MUTASI|PINDAH)$/i.test(rawKelas)) {
+            status = 'Mutasi';
+          } else if (/^(LULUS|ALUMNI)$/i.test(rawKelas) || rawLulus) {
+            status = 'Lulus';
+          } else if (rawKelas && rawKelas !== '-' && rawKelas !== '0') {
+            status = rawKelas
+              .toLowerCase()
+              .replace(/\s+/g, ' ')
+              .replace(/\b\w/g, (c) => c.toUpperCase());
+          } else {
+            status = 'Nonaktif';
+          }
         } else if (rawLulus) {
           status = 'Lulus';
+          cleanKelas = '';
         }
         const rawJk = iJk >= 0 ? (row[iJk] || '').trim().toUpperCase() : '';
         const jk = rawJk.startsWith('P') ? 'P' : rawJk.startsWith('L') ? 'L' : rawJk;
