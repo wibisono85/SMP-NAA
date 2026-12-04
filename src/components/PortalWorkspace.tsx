@@ -17,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  buildTeacherShareUrl,
   fetchActivityLogs,
   fetchDailyAttendance,
   fetchDashboard,
@@ -1352,20 +1353,63 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
         {activeTab === 'pengaturan' && isAdminOrKepsek && (
           <div className="space-y-5">
             {isAdmin && (
-              <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
-                <h2 className="text-base font-bold text-slate-900">Penataan Database &amp; Sinkronisasi Otomatis</h2>
-                <p className="text-xs text-slate-600">
-                  Menyalin &amp; merapikan data terbaru dari sheet <strong>DATABASE 03-12-2026</strong> ke sheet <strong>Siswa</strong> tanpa menghapus sheet lama.
-                </p>
-                <button
-                  type="button"
-                  onClick={handleRunSetup}
-                  disabled={runningSetup}
-                  className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 disabled:opacity-60 cursor-pointer"
-                >
-                  <RefreshCw className={`w-4 h-4 ${runningSetup ? 'animate-spin' : ''}`} />
-                  {runningSetup ? 'Menjalankan Setup...' : 'Jalankan Setup & Rapikan Database Siswa'}
-                </button>
+              <div className="grid md:grid-cols-2 gap-4">
+                <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+                  <h2 className="text-base font-bold text-slate-900">Penataan Database &amp; Sinkronisasi Otomatis</h2>
+                  <p className="text-xs text-slate-600">
+                    Menyalin &amp; merapikan data terbaru dari sheet <strong>DATABASE 03-12-2026</strong> ke sheet <strong>Siswa</strong> tanpa menghapus sheet lama.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleRunSetup}
+                    disabled={runningSetup}
+                    className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 disabled:opacity-60 cursor-pointer"
+                  >
+                    <RefreshCw className={`w-4 h-4 ${runningSetup ? 'animate-spin' : ''}`} />
+                    {runningSetup ? 'Menjalankan Setup...' : 'Jalankan Setup & Rapikan Database Siswa'}
+                  </button>
+                </div>
+
+                <div className="bg-white border border-slate-200 rounded-xl p-5 space-y-3">
+                  <h2 className="text-base font-bold text-slate-900">Akses HP &amp; Kunci URL Server Permanen</h2>
+                  <p className="text-xs text-slate-600">
+                    Agar HP &amp; semua guru tidak perlu menempel URL <code className="font-mono">/exec</code> lagi, bagikan Link Siap Pakai di bawah atau simpan URL di GitHub Variables (<code className="font-mono">VITE_GAS_WEBAPP_URL</code>) / file <code className="font-mono">public/gas-config.json</code>.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const link = buildTeacherShareUrl(webAppUrl);
+                        navigator.clipboard
+                          .writeText(link)
+                          .then(() => notify('Link Portal siap pakai tersalin! Buka link ini di HP.', 'ok'))
+                          .catch(() => notify(link, 'ok'));
+                      }}
+                      className="px-3.5 py-2 text-xs font-semibold text-white bg-emerald-700 rounded-lg hover:bg-emerald-800 cursor-pointer"
+                    >
+                      Salin Link Siap Pakai untuk HP/Guru
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const content = JSON.stringify({ webAppUrl }, null, 2);
+                        const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = 'gas-config.json';
+                        document.body.appendChild(a);
+                        a.click();
+                        document.body.removeChild(a);
+                        URL.revokeObjectURL(url);
+                        notify('File gas-config.json terunduh. Unggah ke folder public/ di GitHub.', 'ok');
+                      }}
+                      className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-white border border-slate-300 rounded-lg hover:bg-slate-50 cursor-pointer"
+                    >
+                      Unduh gas-config.json
+                    </button>
+                  </div>
+                </div>
               </div>
             )}
 

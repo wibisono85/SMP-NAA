@@ -3,9 +3,11 @@ import { BookOpen, CheckCircle2, KeyRound, Link2, Loader2, ShieldCheck } from 'l
 import { PortalWorkspace } from './components/PortalWorkspace';
 import { SetupWorkbench } from './components/SetupWorkbench';
 import {
+  buildTeacherShareUrl,
   checkActiveSession,
   getInitialWebAppUrl,
   getStoredSessionToken,
+  loadPublicGasConfigUrl,
   loginWithEmailPin,
   logoutSession,
   pingGasServer,
@@ -20,7 +22,7 @@ export default function App() {
   const [showUrlSetup, setShowUrlSetup] = useState<boolean>(() => !getInitialWebAppUrl());
 
   const [checkingSession, setCheckingSession] = useState<boolean>(() =>
-    Boolean(getInitialWebAppUrl() && getStoredSessionToken())
+    Boolean(!getInitialWebAppUrl() || getStoredSessionToken())
   );
   const [activeUser, setActiveUser] = useState<UserSession | null>(null);
   const [showGuide, setShowGuide] = useState<boolean>(false);
@@ -35,25 +37,36 @@ export default function App() {
   const [copiedShareLink, setCopiedShareLink] = useState(false);
 
   useEffect(() => {
-    const token = getStoredSessionToken();
-    const url = getInitialWebAppUrl();
-    if (!token || !url) {
-      setCheckingSession(false);
-      return;
+    let cancelled = false;
+
+    async function bootstrap() {
+      let url = getInitialWebAppUrl();
+      if (!url) {
+        url = await loadPublicGasConfigUrl();
+        if (!cancelled && url) {
+          setWebAppUrl(url);
+          setUrlDraft(url);
+          setShowUrlSetup(false);
+        }
+      }
+
+      const token = getStoredSessionToken();
+      if (!token || !url) {
+        if (!cancelled) setCheckingSession(false);
+        return;
+      }
+
+      try {
+        const user = await checkActiveSession(url);
+        if (!cancelled) setActiveUser(user);
+      } catch {
+        saveStoredSessionToken('');
+      } finally {
+        if (!cancelled) setCheckingSession(false);
+      }
     }
 
-    let cancelled = false;
-    checkActiveSession(url)
-      .then((user) => {
-        if (!cancelled) setActiveUser(user);
-      })
-      .catch(() => {
-        saveStoredSessionToken('');
-      })
-      .finally(() => {
-        if (!cancelled) setCheckingSession(false);
-      });
-
+    void bootstrap();
     return () => {
       cancelled = true;
     };
@@ -122,14 +135,13 @@ export default function App() {
 
   async function copyTeacherShareLink() {
     if (!webAppUrl) return;
-    const base = `${window.location.origin}${window.location.pathname}`;
-    const shareUrl = `${base}?api=${encodeURIComponent(webAppUrl)}`;
+    const shareUrl = buildTeacherShareUrl(webAppUrl);
     try {
       await navigator.clipboard.writeText(shareUrl);
       setCopiedShareLink(true);
       setTimeout(() => setCopiedShareLink(false), 2400);
     } catch {
-      setInfoMsg(`Bagikan tautan ini ke guru: ${shareUrl}`);
+      setInfoMsg(`Bagikan tautan ini ke HP / grup guru: ${shareUrl}`);
     }
   }
 
@@ -180,12 +192,12 @@ export default function App() {
 
         <div className="bg-white border border-slate-200 rounded-2xl p-5 sm:p-6 shadow-sm space-y-5">
           {/* Status Koneksi Server */}
-          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-200">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-200">
             <div className="flex items-center gap-2 text-xs">
               {webAppUrl ? (
                 <>
                   <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
-                  <span className="text-slate-700 font-medium">Server Apps Script tersimpan</span>
+                  <span className="text-slate-700 font-medium">Server Apps Script terhubung</span>
                 </>
               ) : (
                 <>
@@ -194,13 +206,24 @@ export default function App() {
                 </>
               )}
             </div>
-            <button
-              type="button"
-              onClick={() => setShowUrlSetup((v) => !v)}
-              className="text-xs font-semibold text-emerald-700 hover:underline cursor-pointer shrink-0"
-            >
-              {showUrlSetup ? 'Tutup' : webAppUrl ? 'Ganti URL' : 'Atur URL'}
-            </button>
+            <div className="flex items-center gap-2.5 shrink-0">
+              {webAppUrl && (
+                <button
+                  type="button"
+                  onClick={copyTeacherShareLink}
+                  className="text-xs font-semibold text-slate-700 hover:text-emerald-800 hover:underline cursor-pointer"
+                >
+                  {copiedShareLink ? 'Link HP Tersalin!' : 'Salin Link untuk HP'}
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setShowUrlSetup((v) => !v)}
+                className="text-xs font-semibold text-emerald-700 hover:underline cursor-pointer"
+              >
+                {showUrlSetup ? 'Tutup' : webAppUrl ? 'Ganti URL' : 'Atur URL'}
+              </button>
+            </div>
           </div>
 
           {/* Panel Pengaturan URL Apps Script */}

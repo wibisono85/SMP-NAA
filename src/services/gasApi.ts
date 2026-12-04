@@ -44,6 +44,33 @@ export function saveWebAppUrl(url: string): string {
   return clean;
 }
 
+export function buildTeacherShareUrl(webAppUrl: string): string {
+  const base = `${window.location.origin}${window.location.pathname}`;
+  return `${base}?api=${encodeURIComponent(webAppUrl.trim())}`;
+}
+
+export async function loadPublicGasConfigUrl(): Promise<string> {
+  try {
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), 2500);
+    const res = await fetch('./gas-config.json', {
+      cache: 'no-store',
+      signal: controller.signal,
+    });
+    window.clearTimeout(timer);
+    if (!res.ok) return '';
+    const json = (await res.json()) as { webAppUrl?: string };
+    const candidate = String(json?.webAppUrl || '').trim();
+    if (/^https:\/\/script\.google\.com\/macros\/s\/.+\/exec/i.test(candidate)) {
+      saveWebAppUrl(candidate);
+      return candidate;
+    }
+    return '';
+  } catch {
+    return '';
+  }
+}
+
 export function getStoredSessionToken(): string {
   try {
     return localStorage.getItem(LS_TOKEN_KEY) || '';

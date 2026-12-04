@@ -893,6 +893,7 @@ function migrasiRapikanSiswaInternal_(ss) {
 
   var nowStr = Utilities.formatDate(new Date(), getSchoolTimeZone(ss), 'yyyy-MM-dd HH:mm:ss');
   var toAppend = [];
+  var pendingAppendIdx = {};
   var updated = 0;
   var skipped = 0;
 
@@ -904,6 +905,9 @@ function migrasiRapikanSiswaInternal_(ss) {
     if (!nama || !noInduk || /^(nama|jumlah|putra|putri|kelas)$/i.test(nama)) {
       skipped++;
       continue;
+    }
+    if (noInduk === '-' || noInduk === '0') {
+      noInduk = 'AUTO-' + (i + 1);
     }
 
     var rawKelas = idxKelasNow > -1 ? String(row[idxKelasNow] || '').trim().toUpperCase() : '';
@@ -961,13 +965,25 @@ function migrasiRapikanSiswaInternal_(ss) {
       "'" + nowStr
     ];
 
-    var existRowNum = existMap[noInduk.toLowerCase()];
-    if (existRowNum) {
+    var noKey = noInduk.toLowerCase();
+    var existRowNum = existMap[noKey];
+    if (existRowNum && existRowNum >= 2) {
       siswaSheet.getRange(existRowNum, 1, 1, HEADERS_TAHAP_1.Siswa.length).setValues([cleanRow]);
       updated++;
+    } else if (pendingAppendIdx[noKey] !== undefined) {
+      var prevNama = String(toAppend[pendingAppendIdx[noKey]][2] || '').trim().toLowerCase();
+      if (prevNama === nama.toLowerCase()) {
+        toAppend[pendingAppendIdx[noKey]] = cleanRow;
+        updated++;
+      } else {
+        var uniqueNoInduk = noInduk + '-R' + (i + 1);
+        cleanRow[0] = "'" + uniqueNoInduk;
+        pendingAppendIdx[uniqueNoInduk.toLowerCase()] = toAppend.length;
+        toAppend.push(cleanRow);
+      }
     } else {
+      pendingAppendIdx[noKey] = toAppend.length;
       toAppend.push(cleanRow);
-      existMap[noInduk.toLowerCase()] = 999999;
     }
   }
 
@@ -1238,6 +1254,7 @@ function apiImportStudents(sessionToken, rows) {
     var updated = 0;
     var skipped = 0;
     var toAppend = [];
+    var pendingImpIdx = {};
 
     for (var r = 0; r < rows.length; r++) {
       var item = rows[r] || {};
@@ -1281,13 +1298,17 @@ function apiImportStudents(sessionToken, rows) {
         "'" + nowStr
       ];
 
-      var rowNum = existMap[noInduk.toLowerCase()];
-      if (rowNum) {
+      var impKey = noInduk.toLowerCase();
+      var rowNum = existMap[impKey];
+      if (rowNum && rowNum >= 2) {
         sh.getRange(rowNum, 1, 1, HEADERS_TAHAP_1.Siswa.length).setValues([rowArr]);
         updated++;
+      } else if (pendingImpIdx[impKey] !== undefined) {
+        toAppend[pendingImpIdx[impKey]] = rowArr;
+        updated++;
       } else {
+        pendingImpIdx[impKey] = toAppend.length;
         toAppend.push(rowArr);
-        existMap[noInduk.toLowerCase()] = 999999;
         inserted++;
       }
     }
@@ -1408,6 +1429,7 @@ function apiSaveDailyAttendance(sessionToken, kelas, tanggal, entries) {
     }
 
     var toAppend = [];
+    var pendingAttIdx = {};
     var updated = 0;
 
     for (var e = 0; e < entries.length; e++) {
@@ -1434,12 +1456,14 @@ function apiSaveDailyAttendance(sessionToken, kelas, tanggal, entries) {
       ];
 
       var k = cleanTgl + '|' + noInduk.toLowerCase();
-      if (existMap[k]) {
+      if (existMap[k] && existMap[k] >= 2) {
         sh.getRange(existMap[k], 1, 1, 12).setValues([rowVals]);
         updated++;
+      } else if (pendingAttIdx[k] !== undefined) {
+        toAppend[pendingAttIdx[k]] = rowVals;
       } else {
+        pendingAttIdx[k] = toAppend.length;
         toAppend.push(rowVals);
-        existMap[k] = 999999;
       }
     }
 
@@ -2374,6 +2398,7 @@ function doPost(e) {
           if (eNama && eMulai) existSigMap[eNama + '|' + eMulai + '|' + eSelesai] = ei + 1;
         }
         var bAppend = [];
+        var pendingCutiIdx = {};
         var bUpdated = 0;
         for (var bi = 0; bi < records.length; bi++) {
           var rec = records[bi];
@@ -2391,8 +2416,14 @@ function doPost(e) {
             String(rec.statusPengajuan || 'Aktif').trim()
           ];
           var targetR = existIdMap[rId] || existSigMap[rSig] || -1;
-          if (targetR > -1) { bCutiSheet.getRange(targetR, 1, 1, 14).setValues([rowArr]); bUpdated++; }
-          else { bAppend.push(rowArr); existIdMap[rId] = 999999; existSigMap[rSig] = 999999; }
+          var pendingIdx = pendingCutiIdx[rId] !== undefined ? pendingCutiIdx[rId] : pendingCutiIdx[rSig];
+          if (targetR >= 2) { bCutiSheet.getRange(targetR, 1, 1, 14).setValues([rowArr]); bUpdated++; }
+          else if (pendingIdx !== undefined) { bAppend[pendingIdx] = rowArr; }
+          else {
+            pendingCutiIdx[rId] = bAppend.length;
+            pendingCutiIdx[rSig] = bAppend.length;
+            bAppend.push(rowArr);
+          }
         }
         if (bAppend.length > 0) bCutiSheet.getRange(Math.max(bCutiSheet.getLastRow(), 1) + 1, 1, bAppend.length, 14).setValues(bAppend);
         return createJsonResponse({ status: 'success', message: 'Sinkronisasi Data_Cuti selesai.', inserted: bAppend.length, updated: bUpdated });
@@ -2585,7 +2616,7 @@ function doPost(e) {
           var kKey = normalizeKegiatanKeyGs(klBRows[kbi][6]) + '_' + formatDate(klBRows[kbi][4]);
           if (kKey !== '_') klMap[kKey] = kbi + 1;
         }
-        var klIns = 0, klUpd = 0, klAppend = [];
+        var klIns = 0, klUpd = 0, klAppend = [], pendingKlIdx = {};
         for (var kbj = 0; kbj < klList.length; kbj++) {
           var it = klList[kbj];
           if (!it || !it.nama || !it.tanggal) continue;
@@ -2601,10 +2632,14 @@ function doPost(e) {
             String(it.keterangan || '').trim(), String(it.metodePresensi || 'Manual').trim(),
             String(it.koordinatLokasi || '').trim(), String(it.penggantiUntuk || '').trim()
           ];
-          if (klMap[itKey]) {
+          if (klMap[itKey] && klMap[itKey] >= 2) {
             if (!klAutoOnly) { klBSheet.getRange(klMap[itKey], 1, 1, 16).setValues([itRow]); klUpd++; }
+          } else if (pendingKlIdx[itKey] !== undefined) {
+            if (!klAutoOnly) { klAppend[pendingKlIdx[itKey]] = itRow; }
           } else {
-            klAppend.push(itRow); klMap[itKey] = 999999; klIns++;
+            pendingKlIdx[itKey] = klAppend.length;
+            klAppend.push(itRow);
+            klIns++;
           }
         }
         if (klAppend.length > 0) klBSheet.getRange(Math.max(klBSheet.getLastRow(), 1) + 1, 1, klAppend.length, 16).setValues(klAppend);
