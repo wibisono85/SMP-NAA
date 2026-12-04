@@ -551,13 +551,20 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
       {/* Top Header */}
       <header className="sticky top-0 z-30 bg-white border-b border-slate-200 no-print">
         <div className="max-w-6xl mx-auto px-4 h-16 flex items-center justify-between gap-4">
-          <div className="min-w-0">
-            <div className="text-sm sm:text-base font-bold text-slate-900 truncate">
-              SMP Nurul Abror Al-Robbaniyin
-            </div>
-            <div className="text-xs text-slate-500 truncate">
-              {user.nama} · {user.peran}
-              {user.peran === 'Guru' && user.kelasDiampu ? ` (Kelas: ${user.kelasDiampu})` : ''}
+          <div className="flex items-center gap-3 min-w-0">
+            <img
+              src="./logo-smp-naa.png"
+              alt="Logo SMP Nurul Abror Al-Robbaniyin"
+              className="w-9 h-9 object-contain shrink-0"
+            />
+            <div className="min-w-0">
+              <div className="text-sm sm:text-base font-bold text-slate-900 truncate">
+                SMP Nurul Abror Al-Robbaniyin
+              </div>
+              <div className="text-xs text-slate-500 truncate">
+                {user.nama} · {user.peran}
+                {user.peran === 'Guru' && user.kelasDiampu ? ` (Kelas: ${user.kelasDiampu})` : ''}
+              </div>
             </div>
           </div>
 
@@ -1019,12 +1026,21 @@ export const PortalWorkspace: React.FC<PortalWorkspaceProps> = ({
         {activeTab === 'rekap' && (
           <div className="bg-white border border-slate-200 rounded-xl p-4 sm:p-5 space-y-4">
             {/* Kop Surat Khusus Cetak PDF */}
-            <div className="hidden print-only text-center border-b-2 border-black pb-3 mb-4">
-              <div className="text-xs font-semibold">YAYASAN PONDOK PESANTREN NURUL ABROR AL-ROBBANIYIN</div>
-              <div className="text-lg font-bold">SMP NURUL ABROR AL-ROBBANIYIN</div>
-              <div className="text-xs">Laporan Rekapitulasi Absensi Siswa Bulanan</div>
-              <div className="text-xs mt-1">
-                Kelas: {recapKelas} · Bulan: {recapBulan}
+            <div className="hidden print-only border-b-2 border-black pb-3 mb-4">
+              <div className="flex items-center justify-center gap-4">
+                <img
+                  src="./logo-smp-naa.png"
+                  alt="Logo SMP Nurul Abror Al-Robbaniyin"
+                  className="w-16 h-16 object-contain shrink-0"
+                />
+                <div className="text-center">
+                  <div className="text-xs font-semibold">YAYASAN PONDOK PESANTREN NURUL ABROR AL-ROBBANIYIN</div>
+                  <div className="text-lg font-bold">SMP NURUL ABROR AL-ROBBANIYIN</div>
+                  <div className="text-[11px]">Alasbuluh, Kec. Wongsorejo, Kab. Banyuwangi</div>
+                  <div className="text-xs font-medium mt-0.5">
+                    Laporan Rekapitulasi Absensi Siswa Bulanan · Kelas: {recapKelas} · Bulan: {recapBulan}
+                  </div>
+                </div>
               </div>
             </div>
 

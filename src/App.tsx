@@ -156,8 +156,13 @@ export default function App() {
   if (checkingSession) {
     return (
       <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-        <div className="bg-white border border-slate-200 rounded-xl p-6 max-w-sm w-full text-center space-y-2">
-          <Loader2 className="w-6 h-6 text-emerald-700 animate-spin mx-auto" />
+        <div className="bg-white border border-slate-200 rounded-xl p-6 max-w-sm w-full text-center space-y-2.5">
+          <img
+            src="./logo-smp-naa.png"
+            alt="Logo SMP Nurul Abror Al-Robbaniyin"
+            className="w-14 h-14 mx-auto object-contain"
+          />
+          <Loader2 className="w-5 h-5 text-emerald-700 animate-spin mx-auto" />
           <div className="text-sm font-bold text-slate-900">Memeriksa Sesi Portal...</div>
           <div className="text-xs text-slate-500">Menghubungkan ke Spreadsheet sekolah.</div>
         </div>
@@ -179,6 +184,11 @@ export default function App() {
     <div className="min-h-screen bg-slate-50 flex flex-col justify-between p-4">
       <div className="max-w-md w-full mx-auto my-auto space-y-4 py-6">
         <div className="text-center space-y-1">
+          <img
+            src="./logo-smp-naa.png"
+            alt="Logo SMP Nurul Abror Al-Robbaniyin"
+            className="w-20 h-20 mx-auto object-contain mb-2"
+          />
           <div className="text-xs font-semibold tracking-wide text-emerald-800 uppercase">
             Yayasan Pondok Pesantren Nurul Abror Al-Robbaniyin
           </div>
@@ -186,7 +196,7 @@ export default function App() {
             Sistem Administrasi Sekolah
           </h1>
           <p className="text-xs sm:text-sm text-slate-600">
-            SMP Nurul Abror Al-Robbaniyin · Portal Data Siswa &amp; Absensi
+            SMP Nurul Abror Al-Robbaniyin · Alasbuluh Wongsorejo Banyuwangi
           </p>
         </div>
 
